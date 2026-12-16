@@ -22,6 +22,7 @@ class StageManager:
         self._stage_specs = (
             ("stages.stage_1.stage", "AbsoluteValueStage"),
             ("stages.stage_2.stage", "MovementTestStage"),
+            ("stages.stage_3.stage", "LockedDoorStage"),
         )
 
     def discover_stages(self):

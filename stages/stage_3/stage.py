@@ -207,26 +207,30 @@ class LockedDoorStage:
                             self.game.small_font, self.game.MUTED,
                             (panel.centerx, panel.y + 68))
 
+        question_step = min(31, max(19, int(ph * 0.058)))
+        question_start = panel.y + int(ph * 0.17)
         for i, (expression, _) in enumerate(self.questions):
             self.game.draw_text(screen, f"{i + 1}.  {expression}",
                                 self.game.font, self.game.INK,
-                                (panel.centerx, panel.y + 111 + i * 31))
+                                (panel.centerx, question_start + i * question_step))
 
         display = "  ".join(self.entered) if self.entered else "_  _  _  _"
-        display_rect = pygame.Rect(panel.x + 28, panel.y + 242,
-                                  panel.w - 56, 42)
+        display_y = panel.y + int(ph * 0.43)
+        display_h = max(30, min(42, int(ph * 0.085)))
+        display_rect = pygame.Rect(panel.x + 28, display_y,
+                                  panel.w - 56, display_h)
         pygame.draw.rect(screen, (226, 233, 241), display_rect,
                          border_radius=9)
         self.game.draw_text(screen, display, self.game.font, self.game.INK,
                             display_rect.center)
 
         self.key_rects = []
-        gap = 8
+        gap = max(4, min(8, int(ph * 0.014)))
         key_w = min(76, (panel.w - 60 - gap * 2) // 3)
-        key_h = 38
+        key_h = max(25, min(38, int(ph * 0.076)))
         total_w = key_w * 3 + gap * 2
         start_x = panel.centerx - total_w // 2
-        start_y = panel.y + 298
+        start_y = panel.y + int(ph * 0.55)
         values = ("1", "2", "3", "4", "5", "6",
                   "7", "8", "9", "DEL", "0", "OK")
         for index, value in enumerate(values):

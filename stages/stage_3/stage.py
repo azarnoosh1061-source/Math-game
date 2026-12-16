@@ -207,11 +207,11 @@ class LockedDoorStage:
                             self.game.small_font, self.game.MUTED,
                             (panel.centerx, panel.y + 68))
 
-        question_step = min(31, max(19, int(ph * 0.058)))
+        question_step = min(27, max(21, int(ph * 0.055)))
         question_start = panel.y + int(ph * 0.17)
         for i, (expression, _) in enumerate(self.questions):
             self.game.draw_text(screen, f"{i + 1}.  {expression}",
-                                self.game.font, self.game.INK,
+                                self.game.small_font, self.game.INK,
                                 (panel.centerx, question_start + i * question_step))
 
         display = "  ".join(self.entered) if self.entered else "_  _  _  _"
@@ -230,7 +230,7 @@ class LockedDoorStage:
         key_h = max(25, min(38, int(ph * 0.076)))
         total_w = key_w * 3 + gap * 2
         start_x = panel.centerx - total_w // 2
-        start_y = panel.y + int(ph * 0.55)
+        start_y = panel.y + int(ph * 0.52)
         values = ("1", "2", "3", "4", "5", "6",
                   "7", "8", "9", "DEL", "0", "OK")
         for index, value in enumerate(values):

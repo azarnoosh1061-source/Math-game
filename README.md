@@ -1,20 +1,41 @@
-# Math Adventure
+# Math Adventure - Modular Prototype
 
-A top-down 2D Pygame prototype with a four-direction animated player and keyboard/touch controls.
-
-## Requirements
-- Python 3
-- Pygame
-
-## Run
-Install Pygame with `pip install pygame`, then run:
+## اجرا
+از ریشه‌ی پروژه اجرا کنید:
 
 ```bash
 python main.py
 ```
 
-Keep the sprite sheet at `assets/player.png`. The program reads a 6-column by 4-row sprite sheet from that path.
+نیازمندی:
+```bash
+pip install pygame
+```
 
-## Controls
-- Arrow keys or WASD: move
-- Touch devices: use the on-screen directional buttons
+## ساختار
+- `main.py`: نقطه‌ی شروع برنامه
+- `core/`: هسته‌ی بازی، منو، کشف مرحله‌ها و پلیر مشترک
+- `stages/`: هر پوشه‌ی مستقیم داخل این مسیر، نامزد یک مرحله است
+- `assets/player.png`: اسپریت‌شیت پلیر (فعلاً باید جداگانه اضافه شود)
+
+## ساخت مرحله
+یک پوشه داخل `stages` بسازید؛ مثلاً `stages/absolute_value/stage.py`.
+
+داخل فایل باید کلاس `Stage` با این قرارداد وجود داشته باشد:
+- `STAGE_ID`: شناسه‌ی متنی و یکتا
+- `STAGE_NAME`: نام قابل نمایش
+- `STAGE_DESCRIPTION`: توضیح اختیاری
+- `__init__(self, game)`
+- `handle_event(self, event)`
+- `update(self, dt)`
+- `draw(self, screen)`
+
+## ایزوله‌سازی خطا
+- نبودن `stage.py`، خطای import، کلاس ناقص یا متادیتای نامعتبر باعث رد شدن همان مرحله می‌شود.
+- خطای سازنده یا خطای زمان اجرای یک مرحله، آن مرحله را می‌بندد و برنامه به منوی اصلی برمی‌گردد.
+- سایر مرحله‌ها مستقل باقی می‌مانند.
+- با کلید `R` در منو می‌توان فهرست مرحله‌ها را دوباره اسکن کرد.
+
+## کنترل
+- کلیک/لمس روی کارت مرحله: ورود
+- داخل مرحله‌ی تست: `Escape` برای بازگشت

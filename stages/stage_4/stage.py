@@ -998,3 +998,95 @@ class AbsoluteValueHuntStage:
             2,
             border_radius=22
         )
+
+        title = "YOU WIN!" if self.won else "GAME OVER"
+
+        color = (
+            (120, 230, 160)
+            if self.won
+            else (255, 130, 130)
+        )
+
+        self.game.draw_text(
+            screen,
+            title,
+            self.game.title_font,
+            color,
+            (panel.centerx, panel.y + 55)
+        )
+
+        self.game.draw_text(
+            screen,
+            f"FINAL SCORE: {self.score}",
+            self.game.font,
+            (255, 255, 255),
+            (panel.centerx, panel.y + 115)
+        )
+
+        self.game.draw_text(
+            screen,
+            f"BEST STREAK: {self.streak}",
+            self.game.small_font,
+            (210, 220, 230),
+            (panel.centerx, panel.y + 150)
+        )
+
+        self.restart_rect = pygame.Rect(
+            panel.centerx - 95,
+            panel.bottom - 65,
+            190,
+            43
+        )
+
+        self.game.rounded_button(
+            screen,
+            self.restart_rect,
+            "PLAY AGAIN",
+            self.game.small_font,
+            pygame.mouse.get_pos(),
+            active=True
+        )
+
+        self.game.draw_text(
+            screen,
+            "Or press MENU to return",
+            self.game.small_font,
+            (190, 200, 210),
+            (panel.centerx, panel.bottom + 22)
+        )
+
+    # ---------------------------------------------------------
+    # Main draw
+    # ---------------------------------------------------------
+
+    def draw(self, screen):
+        self.screen = screen
+
+        self.draw_world_background(screen)
+
+        # Draw collectible numbers.
+        for token in self.tokens:
+            self.draw_token(screen, token)
+
+        # Draw enemies.
+        for enemy in self.enemies:
+            self.draw_enemy(screen, enemy)
+
+        # Draw player.
+        px, py = self.world_to_screen(
+            self.player.x,
+            self.player.y
+        )
+
+        # Flash when damaged.
+        if self.damage_timer <= 0 or int(
+            self.damage_timer * 10
+        ) % 2 == 0:
+            self.player.draw(screen)
+
+        # HUD and controls
+        self.draw_hud(screen)
+        self.draw_controls(screen)
+
+        if self.finished:
+            self.draw_result(screen)

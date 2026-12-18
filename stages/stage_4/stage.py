@@ -50,10 +50,17 @@ class AbsoluteValueHuntStage:
         self.camera_x = 0
         self.camera_y = 0
 
-        self.touch_directions = set()
         self.pressed = set()
 
-        self.buttons = game.control_buttons(game.screen)
+        # Analog joystick state (mouse + Android touch).
+        self.joystick_radius = 55
+        self.joystick_center = (85, 0)
+        self.joystick_x = 0.0
+        self.joystick_y = 0.0
+        self.joystick_strength = 0.0
+        self.joystick_finger = None
+        self.joystick_mouse_active = False
+        self.update_joystick_layout()
 
         self.menu_rect = pygame.Rect(0, 0, 1, 1)
         self.restart_rect = pygame.Rect(0, 0, 1, 1)
@@ -305,31 +312,75 @@ class AbsoluteValueHuntStage:
     def restart(self):
         self.__init__(self.game)
 
-    def direction_at(self, position):
-        for name, rect in self.buttons.items():
-            if rect.collidepoint(position):
-                return name
+    def update_joystick_layout(self):
+        w, h = self.game.screen.get_size()
+        self.joystick_radius = max(40, min(58, int(min(w, h) * 0.095)))
+        margin = max(18, int(min(w, h) * 0.035))
+        self.joystick_center = (
+            margin + self.joystick_radius,
+            h - margin - self.joystick_radius
+        )
 
-        return None
+    def reset_joystick(self):
+        self.joystick_finger = None
+        self.joystick_mouse_active = False
+        self.joystick_x = 0.0
+        self.joystick_y = 0.0
+        self.joystick_strength = 0.0
+
+    def joystick_contains(self, position):
+        cx, cy = self.joystick_center
+        return self.distance(position[0], position[1], cx, cy) <= self.joystick_radius * 1.65
+
+    def update_joystick(self, position):
+        cx, cy = self.joystick_center
+        dx = position[0] - cx
+        dy = position[1] - cy
+        distance = math.hypot(dx, dy)
+
+        if distance <= 0:
+            self.joystick_x = 0.0
+            self.joystick_y = 0.0
+            self.joystick_strength = 0.0
+            return
+
+        self.joystick_x = dx / distance
+        self.joystick_y = dy / distance
+
+        normalized = min(distance / self.joystick_radius, 1.0)
+        deadzone = 0.13
+        self.joystick_strength = (
+            0.0 if normalized < deadzone
+            else (normalized - deadzone) / (1.0 - deadzone)
+        )
+
+    def joystick_direction(self):
+        if self.joystick_strength <= 0:
+            return None
+
+        if abs(self.joystick_x) >= abs(self.joystick_y):
+            return "right" if self.joystick_x > 0 else "left"
+
+        return "down" if self.joystick_y > 0 else "up"
+
+    def open_menu(self):
+        self.reset_joystick()
+        self.game.current_stage = None
+
+    def restart(self):
+        self.__init__(self.game)
 
     def handle_event(self, event):
-
-        # Keyboard controls
         if event.type == pygame.KEYDOWN:
-
             if event.key == pygame.K_ESCAPE:
                 self.open_menu()
                 return
 
             if self.finished:
-                if event.key in (
-                    pygame.K_RETURN,
-                    pygame.K_SPACE
-                ):
+                if event.key in (pygame.K_RETURN, pygame.K_SPACE):
                     self.restart()
                 return
 
-        # Mouse controls
         if event.type == pygame.MOUSEBUTTONDOWN:
             if event.button != 1:
                 return
@@ -345,16 +396,18 @@ class AbsoluteValueHuntStage:
                     self.restart()
                 return
 
-            direction = self.direction_at(pos)
+            if self.joystick_contains(pos):
+                self.joystick_mouse_active = True
+                self.update_joystick(pos)
 
-            if direction:
-                self.touch_directions.add(direction)
+        elif event.type == pygame.MOUSEMOTION:
+            if self.joystick_mouse_active:
+                self.update_joystick(event.pos)
 
         elif event.type == pygame.MOUSEBUTTONUP:
-            if event.button == 1:
-                self.touch_directions.clear()
+            if event.button == 1 and self.joystick_mouse_active:
+                self.reset_joystick()
 
-        # Android touch controls
         elif event.type == pygame.FINGERDOWN:
             pos = (
                 int(event.x * self.game.screen.get_width()),
@@ -370,13 +423,21 @@ class AbsoluteValueHuntStage:
                     self.restart()
                 return
 
-            direction = self.direction_at(pos)
+            if self.joystick_finger is None and self.joystick_contains(pos):
+                self.joystick_finger = event.finger_id
+                self.update_joystick(pos)
 
-            if direction:
-                self.touch_directions.add(direction)
+        elif event.type == pygame.FINGERMOTION:
+            if event.finger_id == self.joystick_finger:
+                pos = (
+                    int(event.x * self.game.screen.get_width()),
+                    int(event.y * self.game.screen.get_height())
+                )
+                self.update_joystick(pos)
 
         elif event.type == pygame.FINGERUP:
-            self.touch_directions.clear()
+            if event.finger_id == self.joystick_finger:
+                self.reset_joystick()
 
     # ---------------------------------------------------------
     # Enemy AI
@@ -501,58 +562,52 @@ class AbsoluteValueHuntStage:
             return
 
         self.elapsed_time += dt
+        self.damage_timer = max(0, self.damage_timer - dt)
+        self.feedback_timer = max(0, self.feedback_timer - dt)
 
-        self.damage_timer = max(
-            0,
-            self.damage_timer - dt
-        )
+        self.update_joystick_layout()
 
-        self.feedback_timer = max(
-            0,
-            self.feedback_timer - dt
-        )
-
-        w, h = self.game.screen.get_size()
-
-        self.buttons = self.game.control_buttons(
-            self.game.screen
-        )
-
-        # Combine touch and keyboard movement.
-        pressed = set(self.touch_directions)
-
+        pressed = set()
         keys = pygame.key.get_pressed()
 
         if keys[pygame.K_UP] or keys[pygame.K_w]:
             pressed.add("up")
-
         if keys[pygame.K_DOWN] or keys[pygame.K_s]:
             pressed.add("down")
-
         if keys[pygame.K_LEFT] or keys[pygame.K_a]:
             pressed.add("left")
-
         if keys[pygame.K_RIGHT] or keys[pygame.K_d]:
             pressed.add("right")
 
+        joystick_direction = self.joystick_direction()
+        if joystick_direction:
+            pressed.add(joystick_direction)
+
         self.pressed = pressed
 
-        # Player movement uses the original project Player class.
+        # Scale movement speed by joystick displacement.
+        # Keyboard movement retains the original full speed.
+        original_speed = self.player.speed
+        if joystick_direction and not any(
+            key in pressed for key in ("up", "down", "left", "right")
+            if key != joystick_direction
+        ):
+            self.player.speed = original_speed * self.joystick_strength
+
         self.player.update(
             dt,
             pressed,
             (self.WORLD_W, self.WORLD_H)
         )
+        self.player.speed = original_speed
 
-
-
+        self.update_camera()
         self.update_enemies(dt)
         self.check_enemy_collision()
 
         if self.finished:
             return
 
-        # Collect numbers by walking close to them.
         for token in self.tokens:
             if not token["alive"]:
                 continue
@@ -566,7 +621,6 @@ class AbsoluteValueHuntStage:
 
             if distance < self.PLAYER_RADIUS + self.TOKEN_RADIUS:
                 self.collect_token(token)
-
                 if self.finished:
                     return
 
@@ -866,13 +920,16 @@ class AbsoluteValueHuntStage:
             (w - 190, top.y + 55)
         )
 
-        # Lives
+        # Lives: positioned beside the joystick, not underneath it.
+        lives_x = self.joystick_center[0] + self.joystick_radius + 35
+        lives_y = h - 48
+
         self.game.draw_text(
             screen,
             "LIVES",
             self.game.small_font,
             (220, 220, 220),
-            (70, h - 112)
+            (lives_x, lives_y - 27)
         )
 
         for i in range(self.STARTING_LIVES):
@@ -882,23 +939,11 @@ class AbsoluteValueHuntStage:
                 else (83, 91, 91)
             )
 
-            x = 43 + i * 31
-            y = h - 80
+            x = lives_x - 31 + i * 31
+            y = lives_y
 
-            pygame.draw.circle(
-                screen,
-                color,
-                (x, y),
-                11
-            )
-
-            pygame.draw.circle(
-                screen,
-                (255, 255, 255),
-                (x, y),
-                11,
-                2
-            )
+            pygame.draw.circle(screen, color, (x, y), 11)
+            pygame.draw.circle(screen, (255, 255, 255), (x, y), 11, 2)
 
         # Menu button
         self.menu_rect = pygame.Rect(
@@ -940,35 +985,41 @@ class AbsoluteValueHuntStage:
     # Touch controls
     # ---------------------------------------------------------
 
-    def draw_controls(self, screen):
-        for name, rect in self.buttons.items():
+    def draw_joystick(self, screen):
+        cx, cy = self.joystick_center
+        radius = self.joystick_radius
 
-            color = (
-                self.game.BUTTON_HOVER
-                if name in self.pressed
-                else self.game.BUTTON
-            )
+        base = pygame.Surface(
+            (radius * 2 + 12, radius * 2 + 12),
+            pygame.SRCALPHA
+        )
+        pygame.draw.circle(
+            base, (210, 225, 235, 65),
+            (radius + 6, radius + 6), radius
+        )
+        pygame.draw.circle(
+            base, (255, 255, 255, 115),
+            (radius + 6, radius + 6), radius, 3
+        )
+        screen.blit(base, (cx - radius - 6, cy - radius - 6))
 
-            pygame.draw.rect(
-                screen,
-                color,
-                rect,
-                border_radius=13
-            )
+        knob_distance = self.joystick_strength * radius
+        knob_x = int(cx + self.joystick_x * knob_distance)
+        knob_y = int(cy + self.joystick_y * knob_distance)
+        knob_radius = max(15, radius // 3)
 
-            pygame.draw.rect(
-                screen,
-                (255, 255, 255),
-                rect,
-                2,
-                border_radius=13
-            )
-
-            self.game.draw_arrow(
-                screen,
-                name,
-                rect
-            )
+        pygame.draw.circle(
+            screen, (38, 66, 83),
+            (knob_x, knob_y), knob_radius + 3
+        )
+        pygame.draw.circle(
+            screen, (115, 165, 190),
+            (knob_x, knob_y), knob_radius
+        )
+        pygame.draw.circle(
+            screen, (220, 240, 250),
+            (knob_x, knob_y), knob_radius, 2
+        )
 
     # ---------------------------------------------------------
     # Result screen
@@ -1118,7 +1169,8 @@ class AbsoluteValueHuntStage:
 
         # HUD and controls
         self.draw_hud(screen)
-        self.draw_controls(screen)
+        if not self.finished:
+            self.draw_joystick(screen)
 
         if self.finished:
             self.draw_result(screen)

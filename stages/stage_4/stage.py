@@ -998,3 +998,252 @@ class AbsoluteValueHuntStage:
         self.game.draw_text(
             screen,
             f"SCORE: {self.score}",
+            self.game.small_font,
+            (255, 225, 130),
+            (w - 190, top.y + 55)
+        )
+
+        # Lives
+        joystick = self.controller.joystick
+
+        lives_x = (
+            joystick.center[0]
+            + joystick.radius
+            + 35
+        )
+
+        lives_y = h - 48
+
+        self.game.draw_text(
+            screen,
+            "LIVES",
+            self.game.small_font,
+            (220, 220, 220),
+            (lives_x, lives_y - 27)
+        )
+
+        for i in range(self.STARTING_LIVES):
+
+            color = (
+                (220, 75, 85)
+                if i < self.lives
+                else (83, 91, 91)
+            )
+
+            x = lives_x - 31 + i * 31
+            y = lives_y
+
+            pygame.draw.circle(
+                screen,
+                color,
+                (x, y),
+                11
+            )
+
+            pygame.draw.circle(
+                screen,
+                (255, 255, 255),
+                (x, y),
+                11,
+                2
+            )
+
+        # Menu button
+        self.menu_rect = pygame.Rect(
+            w - 106,
+            h - 66,
+            94,
+            50
+        )
+
+        self.game.rounded_button(
+            screen,
+            self.menu_rect,
+            "MENU",
+            self.game.small_font,
+            pygame.mouse.get_pos(),
+            active=False
+        )
+
+        # Feedback
+        if (
+            self.feedback_timer > 0
+            and self.feedback
+        ):
+
+            box = pygame.Rect(
+                w // 2 - 180,
+                118,
+                360,
+                42
+            )
+
+            self.draw_panel(screen, box)
+
+            self.game.draw_text(
+                screen,
+                self.feedback,
+                self.game.small_font,
+                self.feedback_color,
+                box.center
+            )
+
+    # ---------------------------------------------------------
+    # Result screen
+    # ---------------------------------------------------------
+
+    def draw_result(self, screen):
+
+        w, h = screen.get_size()
+
+        overlay = pygame.Surface(
+            (w, h),
+            pygame.SRCALPHA
+        )
+
+        overlay.fill(
+            (12, 20, 28, 205)
+        )
+
+        screen.blit(
+            overlay,
+            (0, 0)
+        )
+
+        panel = pygame.Rect(
+            w // 2 - min(220, w // 2 - 15),
+            h // 2 - 140,
+            min(440, w - 30),
+            280
+        )
+
+        pygame.draw.rect(
+            screen,
+            (36, 54, 68),
+            panel,
+            border_radius=22
+        )
+
+        pygame.draw.rect(
+            screen,
+            (230, 230, 230),
+            panel,
+            2,
+            border_radius=22
+        )
+
+        title = (
+            "YOU WIN!"
+            if self.won
+            else "GAME OVER"
+        )
+
+        color = (
+            (120, 230, 160)
+            if self.won
+            else (255, 130, 130)
+        )
+
+        self.game.draw_text(
+            screen,
+            title,
+            self.game.title_font,
+            color,
+            (panel.centerx, panel.y + 55)
+        )
+
+        self.game.draw_text(
+            screen,
+            f"FINAL SCORE: {self.score}",
+            self.game.font,
+            (255, 255, 255),
+            (panel.centerx, panel.y + 115)
+        )
+
+        self.game.draw_text(
+            screen,
+            f"BEST STREAK: {self.streak}",
+            self.game.small_font,
+            (210, 220, 230),
+            (panel.centerx, panel.y + 150)
+        )
+
+        self.restart_rect = pygame.Rect(
+            panel.centerx - 95,
+            panel.bottom - 65,
+            190,
+            43
+        )
+
+        self.game.rounded_button(
+            screen,
+            self.restart_rect,
+            "PLAY AGAIN",
+            self.game.small_font,
+            pygame.mouse.get_pos(),
+            active=True
+        )
+
+        self.game.draw_text(
+            screen,
+            "Or press MENU to return",
+            self.game.small_font,
+            (190, 200, 210),
+            (panel.centerx, panel.bottom + 22)
+        )
+
+    # ---------------------------------------------------------
+    # Main draw
+    # ---------------------------------------------------------
+
+    def draw(self, screen):
+
+        self.screen = screen
+
+        # World
+        self.draw_world_background(screen)
+
+        # Tokens
+        for token in self.tokens:
+
+            self.draw_token(
+                screen,
+                token
+            )
+
+        # Enemies
+        for enemy in self.enemies:
+
+            self.draw_enemy(
+                screen,
+                enemy
+            )
+
+        # Player
+        px, py = self.camera.world_to_screen(
+            self.player.x,
+            self.player.y
+        )
+
+        if (
+            self.damage_timer <= 0
+            or int(self.damage_timer * 10) % 2 == 0
+        ):
+
+            self.player.draw(
+                screen,
+                (px, py)
+            )
+
+        # HUD
+        self.draw_hud(screen)
+
+        # Shared joystick
+        if not self.finished:
+
+            self.controller.draw(screen)
+
+        # Result
+        if self.finished:
+
+            self.draw_result(screen)

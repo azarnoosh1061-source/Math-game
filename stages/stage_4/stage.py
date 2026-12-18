@@ -85,7 +85,7 @@ class AbsoluteValueHuntStage:
         self.generate_enemies()
         self.new_round()
 
-        self.update_camera()
+        self.update_camera(dt)
 
     # ---------------------------------------------------------
     # Utility
@@ -266,20 +266,28 @@ class AbsoluteValueHuntStage:
     # Camera
     # ---------------------------------------------------------
 
-    def update_camera(self):
+    def update_camera(self, dt=0.0):
         w, h = self.game.screen.get_size()
 
-        self.camera_x = self.clamp(
-            self.player.x - w / 2,
+        target_x = self.player.x - w / 2
+        target_y = self.player.y - h / 2
+
+        target_x = self.clamp(
+            target_x,
             0,
-            self.WORLD_W - w
+            max(0, self.WORLD_W - w)
         )
 
-        self.camera_y = self.clamp(
-            self.player.y - h / 2,
+        target_y = self.clamp(
+            target_y,
             0,
-            self.WORLD_H - h
+            max(0, self.WORLD_H - h)
         )
+
+        smoothing = 1.0 - math.exp(-8.0 * dt)
+
+        self.camera_x += (target_x - self.camera_x) * smoothing
+        self.camera_y += (target_y - self.camera_y) * smoothing
 
     def world_to_screen(self, x, y):
         return (
@@ -536,7 +544,7 @@ class AbsoluteValueHuntStage:
             (self.WORLD_W, self.WORLD_H)
         )
 
-        self.update_camera()
+
 
         self.update_enemies(dt)
         self.check_enemy_collision()
@@ -1072,7 +1080,7 @@ class AbsoluteValueHuntStage:
         for enemy in self.enemies:
             self.draw_enemy(screen, enemy)
 
-        # Draw player.
+        # Draw player in camera-relative screen coordinates.
         px, py = self.world_to_screen(
             self.player.x,
             self.player.y
@@ -1082,7 +1090,31 @@ class AbsoluteValueHuntStage:
         if self.damage_timer <= 0 or int(
             self.damage_timer * 10
         ) % 2 == 0:
-            self.player.draw(screen)
+            if self.player.animations:
+                frame = self.player.animations[self.player.direction][
+                    self.player.frame_index
+                ]
+                rect = frame.get_rect(center=(px, py))
+                screen.blit(frame, rect)
+            else:
+                pygame.draw.circle(
+                    screen,
+                    (90, 130, 190),
+                    (px, py),
+                    self.PLAYER_RADIUS
+                )
+                pygame.draw.circle(
+                    screen,
+                    (255, 255, 255),
+                    (px - 8, py - 5),
+                    4
+                )
+                pygame.draw.circle(
+                    screen,
+                    (255, 255, 255),
+                    (px + 8, py - 5),
+                    4
+                )
 
         # HUD and controls
         self.draw_hud(screen)

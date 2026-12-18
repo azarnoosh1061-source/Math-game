@@ -188,37 +188,31 @@ class Player:
         moving = abs(dx) > 0.001 or abs(dy) > 0.001
 
         if moving:
-
+        
             strength = min(1.0, math.hypot(dx, dy))
-            length = math.hypot(dx, dy)
-
-            dx /= length
-            dy /= length
-
+        
+            if abs(dx) > abs(dy):
+                dx = 1 if dx > 0 else -1
+                dy = 0
+        
+                self.direction = "right" if dx > 0 else "left"
+        
+            else:
+                dy = 1 if dy > 0 else -1
+                dx = 0
+        
+                self.direction = "down" if dy > 0 else "up"
+        
             self.x += dx * self.speed * strength * dt
             self.y += dy * self.speed * strength * dt
-
-            if abs(dx) > abs(dy):
-                self.direction = (
-                    "right" if dx > 0 else "left"
-                )
-            else:
-                self.direction = (
-                    "down" if dy > 0 else "up"
-                )
-
+        
             self.animation_timer += dt
-
+        
             while self.animation_timer >= self.animation_speed:
-
                 self.animation_timer -= self.animation_speed
-
-                self.frame_index = (
-                    self.frame_index + 1
-                ) % COLS
-
+                self.frame_index = (self.frame_index + 1) % COLS
+        
         else:
-
             self.frame_index = 0
             self.animation_timer = 0.0
 
@@ -270,4 +264,4 @@ class Player:
                 (255, 255, 255),
                 (position[0] + 8, position[1] - 5),
                 4
-            )
+                )

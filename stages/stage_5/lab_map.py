@@ -1,4 +1,3 @@
-
 # -*- coding: utf-8 -*-
 """Optimized laboratory map with pixel collision and foreground layers."""
 
@@ -79,10 +78,11 @@ class LabMap:
         )
 
         # Red = walkable + foreground
+        RED_THRESHOLD = (50, 100, 100, 255)
         red_mask = pygame.mask.from_threshold(
             collision,
             self.RED,
-            (8, 8, 8, 8)
+            RED_THRESHOLD
         )
 
         # Combine white and red into one walkable mask.
@@ -137,7 +137,7 @@ class LabMap:
                 chunk_mask = pygame.mask.from_threshold(
                     collision_chunk,
                     self.RED,
-                    (0, 0, 0, 0)
+                    RED_THRESHOLD
                 )
 
                 # No red pixels: no need to store this chunk.

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Optimized laboratory map with pixel collision and foreground layers."""
+"""Optimized pixel collision and foreground system."""
 
 from pathlib import Path
 import pygame
@@ -7,12 +7,32 @@ import pygame
 
 class LabMap:
 
-    # Size of each pre-rendered foreground chunk.
+    # -------------------------------------------------
+    # Configuration
+    # -------------------------------------------------
+
     CHUNK_SIZE = 256
 
-    # Collision map colors
-    WHITE = (255, 255, 255, 255)
-    RED = (255, 0, 0, 255)
+    # Walkable colors
+    WHITE = (255, 255, 255)
+
+    # Foreground + Walkable
+    RED = (255, 0, 0)
+
+    # Foreground + Unwalkable
+    MAGENTA = (255, 0, 255)
+
+    # Color tolerances.
+    # Each RGB channel is checked independently.
+    WHITE_THRESHOLD = (8, 8, 8, 255)
+
+    RED_THRESHOLD = (70, 70, 70, 255)
+
+    MAGENTA_THRESHOLD = (70, 70, 70, 255)
+
+    # -------------------------------------------------
+    # Initialization
+    # -------------------------------------------------
 
     def __init__(self, world_size):
 
@@ -34,7 +54,7 @@ class LabMap:
             )
 
         # -------------------------------------------------
-        # 1. Load source images
+        # 1. Load images
         # -------------------------------------------------
 
         visual = pygame.image.load(
@@ -48,8 +68,8 @@ class LabMap:
         if visual.get_size() != collision.get_size():
 
             raise ValueError(
-                "lab_map.png and collision_map.png must "
-                "have identical dimensions."
+                "lab_map.png and collision_map.png "
+                "must have identical dimensions."
             )
 
         # -------------------------------------------------
@@ -67,35 +87,60 @@ class LabMap:
         )
 
         # -------------------------------------------------
-        # 3. Build collision masks
+        # 3. Detect color masks
         # -------------------------------------------------
 
-        # White = walkable
+        # White = Walkable
         white_mask = pygame.mask.from_threshold(
             collision,
-            self.WHITE,
-            (8, 8, 8, 8)
+            (*self.WHITE, 255),
+            self.WHITE_THRESHOLD
         )
 
-        # Red = walkable + foreground
-        RED_THRESHOLD = (50, 100, 100, 255)
+        # Red = Walkable + Foreground
         red_mask = pygame.mask.from_threshold(
             collision,
-            self.RED,
-            RED_THRESHOLD
+            (*self.RED, 255),
+            self.RED_THRESHOLD
         )
 
-        # Combine white and red into one walkable mask.
-        # Mask.draw performs a native mask operation.
-        self.walkable_mask = white_mask
+        # Magenta = Unwalkable + Foreground
+        magenta_mask = pygame.mask.from_threshold(
+            collision,
+            (*self.MAGENTA, 255),
+            self.MAGENTA_THRESHOLD
+        )
+
+        # -------------------------------------------------
+        # 4. Build walkable mask
+        # -------------------------------------------------
+
+        # Only white and red are walkable.
+        self.walkable_mask = white_mask.copy()
 
         self.walkable_mask.draw(
             red_mask,
             (0, 0)
         )
 
+        # Magenta is intentionally NOT added here.
+
         # -------------------------------------------------
-        # 4. Extract foreground chunks
+        # 5. Build combined foreground mask
+        # -------------------------------------------------
+
+        # Both red and magenta must be rendered
+        # above the player.
+
+        foreground_mask = red_mask.copy()
+
+        foreground_mask.draw(
+            magenta_mask,
+            (0, 0)
+        )
+
+        # -------------------------------------------------
+        # 6. Extract foreground chunks
         # -------------------------------------------------
 
         self.foreground_chunks = {}
@@ -131,26 +176,36 @@ class LabMap:
                     height
                 )
 
-                # Analyze only this small collision region.
-                collision_chunk = collision.subsurface(rect)
+                
 
-                chunk_mask = pygame.mask.from_threshold(
-                    collision_chunk,
-                    self.RED,
-                    RED_THRESHOLD
+                # Fast local extraction using the source masks.
+                red_chunk = pygame.mask.from_threshold(
+                    collision.subsurface(rect),
+                    (*self.RED, 255),
+                    self.RED_THRESHOLD
                 )
 
-                # No red pixels: no need to store this chunk.
-                if chunk_mask.count() == 0:
+                magenta_chunk = pygame.mask.from_threshold(
+                    collision.subsurface(rect),
+                    (*self.MAGENTA, 255),
+                    self.MAGENTA_THRESHOLD
+                )
+
+                red_chunk.draw(
+                    magenta_chunk,
+                    (0, 0)
+                )
+
+                if red_chunk.count() == 0:
                     continue
 
-                # Convert red mask to an alpha mask.
-                alpha_mask = chunk_mask.to_surface(
+                # Convert mask to alpha surface.
+                alpha_mask = red_chunk.to_surface(
                     setcolor=(255, 255, 255, 255),
                     unsetcolor=(0, 0, 0, 0)
                 )
 
-                # Crop the corresponding visual map region.
+                # Extract original artwork.
                 foreground = (
                     self.image
                     .subsurface(rect)
@@ -158,31 +213,40 @@ class LabMap:
                     .convert_alpha()
                 )
 
-                # Keep original artwork only where collision
-                # pixels are red. Everything else becomes transparent.
+                # Keep only foreground pixels.
                 foreground.blit(
                     alpha_mask,
                     (0, 0),
                     special_flags=pygame.BLEND_RGBA_MULT
                 )
 
-                # Store only chunks containing red pixels.
                 self.foreground_chunks[(left, top)] = foreground
 
-        # Temporary surfaces are no longer needed.
+        # -------------------------------------------------
+        # 7. Cleanup
+        # -------------------------------------------------
+
         del visual
         del collision
+
         del white_mask
         del red_mask
+        del magenta_mask
+        del foreground_mask
 
         print(
             "[LabMap] Foreground chunks:",
             len(self.foreground_chunks)
         )
 
-    # -----------------------------------------------------
+        print(
+            "[LabMap] Walkable pixels:",
+            self.walkable_mask.count()
+        )
+
+    # -------------------------------------------------
     # Collision
-    # -----------------------------------------------------
+    # -------------------------------------------------
 
     def is_walkable(self, x, y):
 
@@ -228,9 +292,9 @@ class LabMap:
             for x, y in points
         )
 
-    # -----------------------------------------------------
+    # -------------------------------------------------
     # Background rendering
-    # -----------------------------------------------------
+    # -------------------------------------------------
 
     def draw(self, surface, camera):
 
@@ -242,9 +306,9 @@ class LabMap:
             )
         )
 
-    # -----------------------------------------------------
+    # -------------------------------------------------
     # Foreground rendering
-    # -----------------------------------------------------
+    # -------------------------------------------------
 
     def draw_foreground(self, surface, camera):
 
@@ -259,7 +323,6 @@ class LabMap:
         screen_width = surface.get_width()
         screen_height = surface.get_height()
 
-        # Visible world rectangle.
         world_left = max(0, camera_x)
         world_top = max(0, camera_y)
 
@@ -279,7 +342,6 @@ class LabMap:
         ):
             return
 
-        # Find only the chunks intersecting the camera.
         start_x = (
             world_left // chunk_size
         ) * chunk_size
@@ -307,10 +369,10 @@ class LabMap:
                 if foreground is None:
                     continue
 
-                screen_x = left - camera_x
-                screen_y = top - camera_y
-
                 surface.blit(
                     foreground,
-                    (screen_x, screen_y)
+                    (
+                        left - camera_x,
+                        top - camera_y
+                    )
                 )

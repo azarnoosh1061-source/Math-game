@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Optimized pixel collision and foreground system."""
+"""Stage 5 - Cached foreground components and pixel collision."""
 
 from pathlib import Path
 import pygame
@@ -7,29 +7,13 @@ import pygame
 
 class LabMap:
 
-    # -------------------------------------------------
-    # Configuration
-    # -------------------------------------------------
-
-    CHUNK_SIZE = 256
-
-    # Walkable colors
     WHITE = (255, 255, 255)
-
-    # Foreground + Walkable
     RED = (255, 0, 0)
-
-    # Foreground + Unwalkable
     MAGENTA = (255, 0, 255)
 
-    # Color tolerances.
     WHITE_THRESHOLD = (8, 8, 8, 255)
     RED_THRESHOLD = (70, 70, 70, 255)
     MAGENTA_THRESHOLD = (70, 70, 70, 255)
-
-    # -------------------------------------------------
-    # Initialization
-    # -------------------------------------------------
 
     def __init__(self, world_size):
 
@@ -50,10 +34,7 @@ class LabMap:
                 f"Missing collision map: {collision_path}"
             )
 
-        # -------------------------------------------------
         # 1. Load images
-        # -------------------------------------------------
-
         visual = pygame.image.load(
             str(visual_path)
         ).convert()
@@ -64,28 +45,27 @@ class LabMap:
 
         if visual.get_size() != collision.get_size():
             raise ValueError(
-                "lab_map.png and collision_map.png "
-                "must have identical dimensions."
+                "Visual and collision maps must have "
+                "identical dimensions."
             )
 
-        # -------------------------------------------------
-        # 2. Resize images
-        # -------------------------------------------------
+        # 2. Scale images
+        target_size = (
+            self.world_width,
+            self.world_height
+        )
 
         self.image = pygame.transform.smoothscale(
             visual,
-            (self.world_width, self.world_height)
+            target_size
         )
 
         collision = pygame.transform.scale(
             collision,
-            (self.world_width, self.world_height)
+            target_size
         )
 
-        # -------------------------------------------------
-        # 3. Detect color masks
-        # -------------------------------------------------
-
+        # 3. Process collision colors ONCE
         white_mask = pygame.mask.from_threshold(
             collision,
             (*self.WHITE, 255),
@@ -104,107 +84,72 @@ class LabMap:
             self.MAGENTA_THRESHOLD
         )
 
-        # -------------------------------------------------
-        # 4. Build walkable mask
-        # -------------------------------------------------
-
+        # Walkable areas: white + red
         self.walkable_mask = white_mask.copy()
         self.walkable_mask.draw(red_mask, (0, 0))
 
-        # -------------------------------------------------
-        # 5. Build cropped foreground chunks
-        # -------------------------------------------------
+        # Foreground areas: red + magenta
+        foreground_mask = red_mask.copy()
+        foreground_mask.draw(magenta_mask, (0, 0))
 
-        # Each entry stores:
-        # (cropped_surface, offset_inside_original_chunk)
-        #
-        # This avoids blitting transparent pixels in every frame.
+        # 4. Extract connected foreground components ONCE
+        self.foreground_pieces = []
 
-        self.foreground_chunks = {}
+        components = foreground_mask.connected_components()
 
-        chunk_size = self.CHUNK_SIZE
+        for component in components:
 
-        for top in range(0, self.world_height, chunk_size):
+            rects = component.get_bounding_rects()
 
-            for left in range(0, self.world_width, chunk_size):
+            if not rects:
+                continue
 
-                width = min(
-                    chunk_size,
-                    self.world_width - left
-                )
+            rect = rects[0]
 
-                height = min(
-                    chunk_size,
-                    self.world_height - top
-                )
+            if rect.width == 0 or rect.height == 0:
+                continue
 
-                rect = pygame.Rect(left, top, width, height)
-                collision_chunk = collision.subsurface(rect)
+            local_mask = pygame.mask.Mask(rect.size)
 
-                red_chunk = pygame.mask.from_threshold(
-                    collision_chunk,
-                    (*self.RED, 255),
-                    self.RED_THRESHOLD
-                )
+            local_mask.draw(
+                component,
+                (-rect.x, -rect.y)
+            )
 
-                magenta_chunk = pygame.mask.from_threshold(
-                    collision_chunk,
-                    (*self.MAGENTA, 255),
-                    self.MAGENTA_THRESHOLD
-                )
+            alpha_mask = local_mask.to_surface(
+                setcolor=(255, 255, 255, 255),
+                unsetcolor=(0, 0, 0, 0)
+            )
 
-                red_chunk.draw(magenta_chunk, (0, 0))
+            piece = (
+                self.image
+                .subsurface(rect)
+                .copy()
+                .convert_alpha()
+            )
 
-                if red_chunk.count() == 0:
-                    continue
+            piece.blit(
+                alpha_mask,
+                (0, 0),
+                special_flags=pygame.BLEND_RGBA_MULT
+            )
 
-                alpha_mask = red_chunk.to_surface(
-                    setcolor=(255, 255, 255, 255),
-                    unsetcolor=(0, 0, 0, 0)
-                )
+            self.foreground_pieces.append(
+                (rect.copy(), piece)
+            )
 
-                foreground = (
-                    self.image
-                    .subsurface(rect)
-                    .copy()
-                    .convert_alpha()
-                )
-
-                foreground.blit(
-                    alpha_mask,
-                    (0, 0),
-                    special_flags=pygame.BLEND_RGBA_MULT
-                )
-
-                # Crop transparent margins. Only the actual foreground
-                # area will be sent to the renderer.
-                bounds = foreground.get_bounding_rect(min_alpha=1)
-
-                if bounds.width == 0 or bounds.height == 0:
-                    continue
-
-                cropped_foreground = foreground.subsurface(
-                    bounds
-                ).copy()
-
-                self.foreground_chunks[(left, top)] = (
-                    cropped_foreground,
-                    (bounds.x, bounds.y)
-                )
-
-        # -------------------------------------------------
-        # 6. Cleanup
-        # -------------------------------------------------
-
+        # 5. Cleanup temporary processing data
         del visual
         del collision
         del white_mask
         del red_mask
         del magenta_mask
+        del foreground_mask
+        del components
 
         print(
-            "[LabMap] Foreground chunks:",
-            len(self.foreground_chunks)
+            "[LabMap] Cached foreground pieces:",
+            len(self.foreground_pieces)
         )
 
         print(
@@ -212,9 +157,11 @@ class LabMap:
             self.walkable_mask.count()
         )
 
-    # -------------------------------------------------
+        print(
+            "[LabMap] Foreground cached successfully."
+        )
+
     # Collision
-    # -------------------------------------------------
 
     def is_walkable(self, x, y):
 
@@ -256,84 +203,44 @@ class LabMap:
             for x, y in points
         )
 
-    # -------------------------------------------------
     # Background rendering
-    # -------------------------------------------------
 
     def draw(self, surface, camera):
-
-        surface.blit(
-            self.image,
-            (
-                -round(camera.x),
-                -round(camera.y)
-            )
-        )
-
-    # -------------------------------------------------
-    # Foreground rendering
-    # -------------------------------------------------
-
-    def draw_foreground(self, surface, camera):
-
-        if not self.foreground_chunks:
-            return
-
-        chunk_size = self.CHUNK_SIZE
 
         camera_x = round(camera.x)
         camera_y = round(camera.y)
 
-        screen_width = surface.get_width()
-        screen_height = surface.get_height()
-
-        world_left = max(0, camera_x)
-        world_top = max(0, camera_y)
-
-        world_right = min(
-            self.world_width,
-            camera_x + screen_width
+        surface.blit(
+            self.image,
+            (-camera_x, -camera_y)
         )
 
-        world_bottom = min(
-            self.world_height,
-            camera_y + screen_height
-        )
+    # Cached foreground rendering
 
-        if (
-            world_left >= world_right
-            or world_top >= world_bottom
-        ):
+    def draw_foreground(self, surface, camera):
+
+        if not self.foreground_pieces:
             return
 
-        start_x = (world_left // chunk_size) * chunk_size
-        start_y = (world_top // chunk_size) * chunk_size
+        camera_x = round(camera.x)
+        camera_y = round(camera.y)
 
-        for top in range(start_y, world_bottom, chunk_size):
+        screen_rect = pygame.Rect(
+            camera_x,
+            camera_y,
+            surface.get_width(),
+            surface.get_height()
+        )
 
-            for left in range(start_x, world_right, chunk_size):
+        for world_rect, piece in self.foreground_pieces:
 
-                chunk_data = self.foreground_chunks.get((left, top))
+            if not world_rect.colliderect(screen_rect):
+                continue
 
-                if chunk_data is None:
-                    continue
-
-                foreground, offset = chunk_data
-
-                draw_x = left + offset[0] - camera_x
-                draw_y = top + offset[1] - camera_y
-
-                # Skip chunks whose cropped foreground is outside
-                # the screen before issuing the blit.
-                if (
-                    draw_x >= screen_width
-                    or draw_y >= screen_height
-                    or draw_x + foreground.get_width() <= 0
-                    or draw_y + foreground.get_height() <= 0
-                ):
-                    continue
-
-                surface.blit(
-                    foreground,
-                    (draw_x, draw_y)
+            surface.blit(
+                piece,
+                (
+                    world_rect.x - camera_x,
+                    world_rect.y - camera_y
                 )
+            )

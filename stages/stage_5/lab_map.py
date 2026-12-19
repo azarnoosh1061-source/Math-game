@@ -23,11 +23,8 @@ class LabMap:
     MAGENTA = (255, 0, 255)
 
     # Color tolerances.
-    # Each RGB channel is checked independently.
     WHITE_THRESHOLD = (8, 8, 8, 255)
-
     RED_THRESHOLD = (70, 70, 70, 255)
-
     MAGENTA_THRESHOLD = (70, 70, 70, 255)
 
     # -------------------------------------------------
@@ -66,7 +63,6 @@ class LabMap:
         ).convert()
 
         if visual.get_size() != collision.get_size():
-
             raise ValueError(
                 "lab_map.png and collision_map.png "
                 "must have identical dimensions."
@@ -90,21 +86,18 @@ class LabMap:
         # 3. Detect color masks
         # -------------------------------------------------
 
-        # White = Walkable
         white_mask = pygame.mask.from_threshold(
             collision,
             (*self.WHITE, 255),
             self.WHITE_THRESHOLD
         )
 
-        # Red = Walkable + Foreground
         red_mask = pygame.mask.from_threshold(
             collision,
             (*self.RED, 255),
             self.RED_THRESHOLD
         )
 
-        # Magenta = Unwalkable + Foreground
         magenta_mask = pygame.mask.from_threshold(
             collision,
             (*self.MAGENTA, 255),
@@ -115,49 +108,25 @@ class LabMap:
         # 4. Build walkable mask
         # -------------------------------------------------
 
-        # Only white and red are walkable.
         self.walkable_mask = white_mask.copy()
-
-        self.walkable_mask.draw(
-            red_mask,
-            (0, 0)
-        )
-
-        # Magenta is intentionally NOT added here.
+        self.walkable_mask.draw(red_mask, (0, 0))
 
         # -------------------------------------------------
-        # 5. Build combined foreground mask
+        # 5. Build cropped foreground chunks
         # -------------------------------------------------
 
-        # Both red and magenta must be rendered
-        # above the player.
-
-        foreground_mask = red_mask.copy()
-
-        foreground_mask.draw(
-            magenta_mask,
-            (0, 0)
-        )
-
-        # -------------------------------------------------
-        # 6. Extract foreground chunks
-        # -------------------------------------------------
+        # Each entry stores:
+        # (cropped_surface, offset_inside_original_chunk)
+        #
+        # This avoids blitting transparent pixels in every frame.
 
         self.foreground_chunks = {}
 
         chunk_size = self.CHUNK_SIZE
 
-        for top in range(
-            0,
-            self.world_height,
-            chunk_size
-        ):
+        for top in range(0, self.world_height, chunk_size):
 
-            for left in range(
-                0,
-                self.world_width,
-                chunk_size
-            ):
+            for left in range(0, self.world_width, chunk_size):
 
                 width = min(
                     chunk_size,
@@ -169,43 +138,31 @@ class LabMap:
                     self.world_height - top
                 )
 
-                rect = pygame.Rect(
-                    left,
-                    top,
-                    width,
-                    height
-                )
+                rect = pygame.Rect(left, top, width, height)
+                collision_chunk = collision.subsurface(rect)
 
-                
-
-                # Fast local extraction using the source masks.
                 red_chunk = pygame.mask.from_threshold(
-                    collision.subsurface(rect),
+                    collision_chunk,
                     (*self.RED, 255),
                     self.RED_THRESHOLD
                 )
 
                 magenta_chunk = pygame.mask.from_threshold(
-                    collision.subsurface(rect),
+                    collision_chunk,
                     (*self.MAGENTA, 255),
                     self.MAGENTA_THRESHOLD
                 )
 
-                red_chunk.draw(
-                    magenta_chunk,
-                    (0, 0)
-                )
+                red_chunk.draw(magenta_chunk, (0, 0))
 
                 if red_chunk.count() == 0:
                     continue
 
-                # Convert mask to alpha surface.
                 alpha_mask = red_chunk.to_surface(
                     setcolor=(255, 255, 255, 255),
                     unsetcolor=(0, 0, 0, 0)
                 )
 
-                # Extract original artwork.
                 foreground = (
                     self.image
                     .subsurface(rect)
@@ -213,26 +170,37 @@ class LabMap:
                     .convert_alpha()
                 )
 
-                # Keep only foreground pixels.
                 foreground.blit(
                     alpha_mask,
                     (0, 0),
                     special_flags=pygame.BLEND_RGBA_MULT
                 )
 
-                self.foreground_chunks[(left, top)] = foreground
+                # Crop transparent margins. Only the actual foreground
+                # area will be sent to the renderer.
+                bounds = foreground.get_bounding_rect(min_alpha=1)
+
+                if bounds.width == 0 or bounds.height == 0:
+                    continue
+
+                cropped_foreground = foreground.subsurface(
+                    bounds
+                ).copy()
+
+                self.foreground_chunks[(left, top)] = (
+                    cropped_foreground,
+                    (bounds.x, bounds.y)
+                )
 
         # -------------------------------------------------
-        # 7. Cleanup
+        # 6. Cleanup
         # -------------------------------------------------
 
         del visual
         del collision
-
         del white_mask
         del red_mask
         del magenta_mask
-        del foreground_mask
 
         print(
             "[LabMap] Foreground chunks:",
@@ -273,16 +241,12 @@ class LabMap:
 
         points = (
             (center_x, center_y),
-
             (center_x - half_w, center_y - half_h),
             (center_x + half_w, center_y - half_h),
-
             (center_x - half_w, center_y + half_h),
             (center_x + half_w, center_y + half_h),
-
             (center_x - half_w, center_y),
             (center_x + half_w, center_y),
-
             (center_x, center_y - half_h),
             (center_x, center_y + half_h),
         )
@@ -342,37 +306,34 @@ class LabMap:
         ):
             return
 
-        start_x = (
-            world_left // chunk_size
-        ) * chunk_size
+        start_x = (world_left // chunk_size) * chunk_size
+        start_y = (world_top // chunk_size) * chunk_size
 
-        start_y = (
-            world_top // chunk_size
-        ) * chunk_size
+        for top in range(start_y, world_bottom, chunk_size):
 
-        for top in range(
-            start_y,
-            world_bottom,
-            chunk_size
-        ):
+            for left in range(start_x, world_right, chunk_size):
 
-            for left in range(
-                start_x,
-                world_right,
-                chunk_size
-            ):
+                chunk_data = self.foreground_chunks.get((left, top))
 
-                foreground = self.foreground_chunks.get(
-                    (left, top)
-                )
+                if chunk_data is None:
+                    continue
 
-                if foreground is None:
+                foreground, offset = chunk_data
+
+                draw_x = left + offset[0] - camera_x
+                draw_y = top + offset[1] - camera_y
+
+                # Skip chunks whose cropped foreground is outside
+                # the screen before issuing the blit.
+                if (
+                    draw_x >= screen_width
+                    or draw_y >= screen_height
+                    or draw_x + foreground.get_width() <= 0
+                    or draw_y + foreground.get_height() <= 0
+                ):
                     continue
 
                 surface.blit(
                     foreground,
-                    (
-                        left - camera_x,
-                        top - camera_y
-                    )
+                    (draw_x, draw_y)
                 )

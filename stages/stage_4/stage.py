@@ -2,6 +2,8 @@
 
 import math
 import random
+from collections import OrderedDict
+
 import pygame
 
 from player.char import Player
@@ -43,18 +45,15 @@ class Chunk:
                 "size": rng.randint(3, 8)
             })
 
-    def draw(self, screen, camera):
-        sx, sy = camera.world_to_screen(self.x, self.y)
+        # Render the static chunk once and reuse it.
+        self.surface = pygame.Surface(
+            (self.SIZE, self.SIZE)
+        ).convert()
+        self.render()
 
-        rect = pygame.Rect(sx, sy, self.SIZE, self.SIZE)
-
-        if not screen.get_rect().colliderect(rect):
-            return
-
-        old_clip = screen.get_clip()
-        screen.set_clip(rect.clip(screen.get_rect()))
-
-        screen.fill((48, 91, 67), rect)
+    def render(self):
+        surface = self.surface
+        surface.fill((48, 91, 67))
 
         start_x = (self.x // self.TILE_SIZE) * self.TILE_SIZE
         start_y = (self.y // self.TILE_SIZE) * self.TILE_SIZE
@@ -68,46 +67,71 @@ class Chunk:
                     + (wy // self.TILE_SIZE * 7)
                 ) % 3
 
-                tx, ty = camera.world_to_screen(wx, wy)
-
-                tile_rect = pygame.Rect(
-                    tx,
-                    ty,
+                rect = pygame.Rect(
+                    wx - self.x,
+                    wy - self.y,
                     min(self.TILE_SIZE, end_x - wx),
                     min(self.TILE_SIZE, end_y - wy)
                 )
 
-                pygame.draw.rect(screen, self.COLORS[variation], tile_rect)
-                pygame.draw.rect(screen, (45, 84, 61), tile_rect, 1)
+                pygame.draw.rect(
+                    surface,
+                    self.COLORS[variation],
+                    rect
+                )
+                pygame.draw.rect(
+                    surface,
+                    (45, 84, 61),
+                    rect,
+                    1
+                )
 
         for decoration in self.decorations:
-            wx = self.x + decoration["x"]
-            wy = self.y + decoration["y"]
-            dx, dy = camera.world_to_screen(wx, wy)
+            dx = decoration["x"]
+            dy = decoration["y"]
             size = decoration["size"]
 
             if decoration["kind"] == "grass":
                 pygame.draw.line(
-                    screen, (106, 143, 89),
-                    (dx, dy), (dx + size, dy - size), 2
+                    surface,
+                    (106, 143, 89),
+                    (dx, dy),
+                    (dx + size, dy - size),
+                    2
                 )
             elif decoration["kind"] == "stone":
-                pygame.draw.circle(screen, (112, 124, 112), (dx, dy), size)
+                pygame.draw.circle(
+                    surface,
+                    (112, 124, 112),
+                    (dx, dy),
+                    size
+                )
             else:
                 pygame.draw.circle(
-                    screen, (205, 190, 130),
-                    (dx, dy), max(2, size // 2)
+                    surface,
+                    (205, 190, 130),
+                    (dx, dy),
+                    max(2, size // 2)
                 )
 
-        screen.set_clip(old_clip)
+    def draw(self, screen, camera):
+        screen.blit(
+            self.surface,
+            (
+                round(self.x - camera.x),
+                round(self.y - camera.y)
+            )
+        )
 
 
 class ChunkManager:
 
     LOAD_RADIUS = 2
+    CACHE_LIMIT = 36
 
     def __init__(self):
         self.chunks = {}
+        self.cache = OrderedDict()
         self.center_chunk = None
 
     def update(self, player_x, player_y):
@@ -120,22 +144,55 @@ class ChunkManager:
         self.center_chunk = (cx, cy)
         required = set()
 
-        for y in range(cy - self.LOAD_RADIUS, cy + self.LOAD_RADIUS + 1):
-            for x in range(cx - self.LOAD_RADIUS, cx + self.LOAD_RADIUS + 1):
+        for y in range(
+            cy - self.LOAD_RADIUS,
+            cy + self.LOAD_RADIUS + 1
+        ):
+            for x in range(
+                cx - self.LOAD_RADIUS,
+                cx + self.LOAD_RADIUS + 1
+            ):
                 key = (x, y)
                 required.add(key)
 
-                if key not in self.chunks:
-                    self.chunks[key] = Chunk(x, y)
+                if key in self.chunks:
+                    continue
+
+                if key in self.cache:
+                    chunk = self.cache.pop(key)
+                    self.cache[key] = chunk
+                else:
+                    chunk = Chunk(x, y)
+                    self.cache[key] = chunk
+
+                self.chunks[key] = chunk
 
         for key in list(self.chunks):
             if key not in required:
                 del self.chunks[key]
 
+        while len(self.cache) > self.CACHE_LIMIT:
+            self.cache.popitem(last=False)
+
     def draw(self, screen, camera):
         screen.fill((48, 91, 67))
 
+        screen_w, screen_h = screen.get_size()
+        left = camera.x
+        top = camera.y
+        right = left + screen_w
+        bottom = top + screen_h
+
         for chunk in self.chunks.values():
+            if chunk.x + Chunk.SIZE <= left:
+                continue
+            if chunk.y + Chunk.SIZE <= top:
+                continue
+            if chunk.x >= right:
+                continue
+            if chunk.y >= bottom:
+                continue
+
             chunk.draw(screen, camera)
 
 
@@ -181,6 +238,18 @@ class AbsoluteValueHuntStage:
 
         self.tokens = []
         self.enemies = []
+
+        radius = self.TOKEN_RADIUS
+        self.token_glow = pygame.Surface(
+            (radius * 4, radius * 4),
+            pygame.SRCALPHA
+        )
+        pygame.draw.circle(
+            self.token_glow,
+            (255, 220, 100, 35),
+            (radius * 2, radius * 2),
+            radius * 2
+        )
 
         self.target_number = 0
         self.correct_answer = 0
@@ -468,17 +537,10 @@ class AbsoluteValueHuntStage:
             (x - 19, y + 19, 38, 10)
         )
 
-        glow = pygame.Surface(
-            (radius * 4, radius * 4),
-            pygame.SRCALPHA
+        screen.blit(
+            self.token_glow,
+            (x - radius * 2, y - radius * 2)
         )
-        pygame.draw.circle(
-            glow,
-            (255, 220, 100, 35),
-            (radius * 2, radius * 2),
-            radius * 2
-        )
-        screen.blit(glow, (x - radius * 2, y - radius * 2))
 
         pygame.draw.circle(screen, (244, 202, 92), (x, y), radius)
         pygame.draw.circle(screen, (255, 238, 170), (x, y), radius, 3)

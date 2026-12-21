@@ -13,7 +13,7 @@ class MobManager:
     MAX_MOBS = 128
 
     # A visited chunk gets either zero or one mob.
-    SPAWN_CHANCE = 0.48
+    SPAWN_CHANCE = 0.58
     MOB_RADIUS = 23
     MIN_MOB_DISTANCE = 86
     SPAWN_ATTEMPTS = 60
@@ -23,7 +23,6 @@ class MobManager:
 
     WANDER_SPEED = 42.0
     ESCAPE_SPEED = 142.0
-    WANDER_RADIUS = 175.0
 
     def __init__(self, game):
         self.game = game
@@ -91,9 +90,6 @@ class MobManager:
                 "value": random.choice(
                     [n for n in range(-12, 13) if n != 0]
                 ),
-                "chunk": chunk_key,
-                "home_x": float(x),
-                "home_y": float(y),
                 "angle": random.random() * math.tau,
                 "wander_timer": random.uniform(0.7, 3.0),
                 "alert": False,
@@ -157,27 +153,11 @@ class MobManager:
             move_x = math.cos(mob["angle"]) + sep_x * 2.0
             move_y = math.sin(mob["angle"]) + sep_y * 2.0
 
-            home_dx = mob["home_x"] - mob["x"]
-            home_dy = mob["home_y"] - mob["y"]
-            home_distance = math.hypot(home_dx, home_dy)
-
-            if home_distance > self.WANDER_RADIUS:
-                hx, hy = self.normalize(home_dx, home_dy)
-                move_x += hx * 2.0
-                move_y += hy * 2.0
-
             move_x, move_y = self.normalize(move_x, move_y)
             speed = self.WANDER_SPEED
 
         mob["x"] += move_x * speed * dt
         mob["y"] += move_y * speed * dt
-
-        # Update the mob's current chunk after movement.
-        # Mobs are not restricted to the chunk where they spawned.
-        mob["chunk"] = (
-            math.floor(mob["x"] / Chunk.SIZE),
-            math.floor(mob["y"] / Chunk.SIZE),
-        )
 
         # Keep separation from nearby mobs without clamping to the
         # original spawn chunk.
@@ -201,17 +181,19 @@ class MobManager:
                 mob["x"] += (dx / distance) * push
                 mob["y"] += (dy / distance) * push
 
-        # Separation can also move the mob across a chunk boundary.
-        mob["chunk"] = (
-            math.floor(mob["x"] / Chunk.SIZE),
-            math.floor(mob["y"] / Chunk.SIZE),
-        )
 
     def update(self, loaded_chunks, player, dt):
-        # If a mob's chunk is outside the loaded set, do not even
-        # evaluate its AI: position, value and state remain frozen.
+        # Streaming only: determine the chunk from the mob's current
+        # world position. Its spawn chunk never constrains its movement.
         for mob in self.mobs:
-            if mob["alive"] and mob["chunk"] in loaded_chunks:
+            if not mob["alive"]:
+                continue
+
+            current_chunk = (
+                math.floor(mob["x"] / Chunk.SIZE),
+                math.floor(mob["y"] / Chunk.SIZE),
+            )
+            if current_chunk in loaded_chunks:
                 self._update_one(mob, player, dt)
 
     def collect_near_player(self, player, player_radius):
@@ -233,7 +215,14 @@ class MobManager:
 
     def draw(self, screen, camera, loaded_chunks, elapsed_time):
         for mob in self.mobs:
-            if not mob["alive"] or mob["chunk"] not in loaded_chunks:
+            if not mob["alive"]:
+                continue
+
+            current_chunk = (
+                math.floor(mob["x"] / Chunk.SIZE),
+                math.floor(mob["y"] / Chunk.SIZE),
+            )
+            if current_chunk not in loaded_chunks:
                 continue
 
             x, y = camera.world_to_screen(mob["x"], mob["y"])

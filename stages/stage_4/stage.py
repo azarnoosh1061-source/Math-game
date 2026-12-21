@@ -79,7 +79,9 @@ class AbsoluteValueHuntStage:
         else:
             self.correct_answer = 1
 
-        self.target_number = self.correct_answer
+        self.target_number = random.choice(
+            (-self.correct_answer, self.correct_answer)
+        )
         self.show_feedback(
             "Catch a mob with the matching absolute value!",
             self.game.GOOD,

@@ -84,6 +84,7 @@ class AbsoluteValueHuntStage:
         if not values:
             self.correct_answer = None
             self.target_number = None
+            self.mob_manager.preferred_value = None
             self.show_feedback(
                 "WAITING FOR A NEW NUMBER...",
                 self.game.INK,
@@ -95,6 +96,7 @@ class AbsoluteValueHuntStage:
         self.target_number = random.choice(
             (-self.correct_answer, self.correct_answer)
         )
+        self.mob_manager.preferred_value = self.correct_answer
         self.show_feedback(
             "Catch the positive mob matching the absolute value!",
             self.game.GOOD,

@@ -48,6 +48,7 @@ class AbsoluteValueHuntStage:
 
         self.target_number = 1
         self.correct_answer = 1
+        self.used_absolute_values = set()
 
         self.chunk_manager.update(self.player.x, self.player.y)
         self.mob_manager.update_spawning(
@@ -70,22 +71,32 @@ class AbsoluteValueHuntStage:
     def new_round(self):
         self.round_number = self.streak + 1
 
-        values = [
-            abs(mob["value"])
+        # Only positive mobs can be correct answers. Never reuse a
+        # positive value that has already been answered correctly.
+        values = sorted({
+            mob["value"]
             for mob in self.mob_manager.mobs
             if mob["alive"]
-        ]
+            and mob["value"] > 0
+            and mob["value"] not in self.used_absolute_values
+        })
 
-        if values:
-            self.correct_answer = values[0]
-        else:
-            self.correct_answer = 1
+        if not values:
+            self.correct_answer = None
+            self.target_number = None
+            self.show_feedback(
+                "WAITING FOR A NEW NUMBER...",
+                self.game.INK,
+                2.0,
+            )
+            return
 
+        self.correct_answer = random.choice(values)
         self.target_number = random.choice(
             (-self.correct_answer, self.correct_answer)
         )
         self.show_feedback(
-            "Catch a mob with the matching absolute value!",
+            "Catch the positive mob matching the absolute value!",
             self.game.GOOD,
             2.0,
         )
@@ -94,7 +105,12 @@ class AbsoluteValueHuntStage:
         if self.finished:
             return
 
-        if abs(mob["value"]) == self.correct_answer:
+        if (
+            self.correct_answer is not None
+            and mob["value"] > 0
+            and mob["value"] == self.correct_answer
+        ):
+            self.used_absolute_values.add(self.correct_answer)
             self.score += 100
             self.streak += 1
 
@@ -117,7 +133,6 @@ class AbsoluteValueHuntStage:
                 self.game.BAD,
                 1.8,
             )
-            self.new_round()
 
     # -----------------------------------------------------
     # Player
@@ -225,15 +240,19 @@ class AbsoluteValueHuntStage:
         self.mob_manager.update_spawning(loaded_chunks, self.player)
         self.mob_manager.update(loaded_chunks, self.player, dt)
 
-        collected = self.mob_manager.collect_near_player(
-            self.player,
-            self.PLAYER_RADIUS,
-        )
+        if self.correct_answer is None:
+            self.new_round()
 
-        for mob in collected:
-            self.collect_mob(mob)
-            if self.finished:
-                return
+        if self.correct_answer is not None:
+            collected = self.mob_manager.collect_near_player(
+                self.player,
+                self.PLAYER_RADIUS,
+            )
+
+            for mob in collected:
+                self.collect_mob(mob)
+                if self.finished:
+                    return
 
         self.camera.update(self.player, self.screen, dt)
 
@@ -260,9 +279,14 @@ class AbsoluteValueHuntStage:
             (top.x + 145, top.y + 21),
         )
 
+        target_text = (
+            f"| {self.target_number} | = ?"
+            if self.target_number is not None
+            else "WAITING..."
+        )
         self.game.draw_text(
             screen,
-            f"| {self.target_number} | = ?",
+            target_text,
             self.game.title_font,
             (255, 224, 120),
             (top.x + 145, top.y + 62),

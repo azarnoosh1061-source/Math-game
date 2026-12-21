@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Stage 4: Absolute Value Hunt."""
 
+import random
+
 import pygame
 
 from player.char import Player

@@ -182,6 +182,30 @@ class MobManager:
         mob["x"] = max(min_x, min(max_x, mob["x"]))
         mob["y"] = max(min_y, min(max_y, mob["y"]))
 
+        # Hard separation: never leave two mobs closer than the minimum.
+        for other in self.mobs:
+            if other is mob or not other["alive"]:
+                continue
+
+            dx = mob["x"] - other["x"]
+            dy = mob["y"] - other["y"]
+            distance = math.hypot(dx, dy)
+
+            if distance < self.MIN_MOB_DISTANCE:
+                if distance < 0.001:
+                    dx, dy = random.choice(
+                        ((1.0, 0.0), (-1.0, 0.0),
+                         (0.0, 1.0), (0.0, -1.0))
+                    )
+                    distance = 1.0
+
+                push = self.MIN_MOB_DISTANCE - distance
+                mob["x"] += (dx / distance) * push
+                mob["y"] += (dy / distance) * push
+
+                mob["x"] = max(min_x, min(max_x, mob["x"]))
+                mob["y"] = max(min_y, min(max_y, mob["y"]))
+
     def update(self, loaded_chunks, player, dt):
         # If a mob's chunk is outside the loaded set, do not even
         # evaluate its AI: position, value and state remain frozen.

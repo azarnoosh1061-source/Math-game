@@ -172,17 +172,15 @@ class MobManager:
         mob["x"] += move_x * speed * dt
         mob["y"] += move_y * speed * dt
 
-        # Mobs remain inside their original chunk.
-        chunk_x, chunk_y = mob["chunk"]
-        min_x = chunk_x * Chunk.SIZE + self.MOB_RADIUS
-        min_y = chunk_y * Chunk.SIZE + self.MOB_RADIUS
-        max_x = (chunk_x + 1) * Chunk.SIZE - self.MOB_RADIUS
-        max_y = (chunk_y + 1) * Chunk.SIZE - self.MOB_RADIUS
+        # Update the mob's current chunk after movement.
+        # Mobs are not restricted to the chunk where they spawned.
+        mob["chunk"] = (
+            math.floor(mob["x"] / Chunk.SIZE),
+            math.floor(mob["y"] / Chunk.SIZE),
+        )
 
-        mob["x"] = max(min_x, min(max_x, mob["x"]))
-        mob["y"] = max(min_y, min(max_y, mob["y"]))
-
-        # Hard separation: never leave two mobs closer than the minimum.
+        # Keep separation from nearby mobs without clamping to the
+        # original spawn chunk.
         for other in self.mobs:
             if other is mob or not other["alive"]:
                 continue
@@ -203,8 +201,11 @@ class MobManager:
                 mob["x"] += (dx / distance) * push
                 mob["y"] += (dy / distance) * push
 
-                mob["x"] = max(min_x, min(max_x, mob["x"]))
-                mob["y"] = max(min_y, min(max_y, mob["y"]))
+        # Separation can also move the mob across a chunk boundary.
+        mob["chunk"] = (
+            math.floor(mob["x"] / Chunk.SIZE),
+            math.floor(mob["y"] / Chunk.SIZE),
+        )
 
     def update(self, loaded_chunks, player, dt):
         # If a mob's chunk is outside the loaded set, do not even

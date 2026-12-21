@@ -15,6 +15,8 @@ class MobManager:
     # A visited chunk gets either zero or one mob.
     SPAWN_CHANCE = 0.58
     MOB_RADIUS = 23
+    HITBOX_RADIUS = 27
+    NEGATIVE_CHANCE = 0.05
     MIN_MOB_DISTANCE = 86
     SPAWN_ATTEMPTS = 60
 
@@ -84,12 +86,14 @@ class MobManager:
                 # The oldest mob is discarded when the global cap is reached.
                 self.mobs.pop(0)
 
+            value = random.randint(1, 12)
+            if random.random() < self.NEGATIVE_CHANCE:
+                value = -value
+
             self.mobs.append({
                 "x": float(x),
                 "y": float(y),
-                "value": random.choice(
-                    [n for n in range(-12, 13) if n != 0]
-                ),
+                "value": value,
                 "angle": random.random() * math.tau,
                 "wander_timer": random.uniform(0.7, 3.0),
                 "alert": False,
@@ -206,7 +210,7 @@ class MobManager:
             distance = self.distance(
                 player.x, player.y, mob["x"], mob["y"]
             )
-            if distance < player_radius + self.MOB_RADIUS:
+            if distance < player_radius + self.HITBOX_RADIUS:
                 mob["alive"] = False
                 self.mobs.remove(mob)
                 collected.append(mob)
@@ -239,8 +243,12 @@ class MobManager:
                 (x - radius * 2, y - radius * 2),
             )
 
-            body = (246, 224, 112) if mob["alert"] else (112, 218, 180)
-            border = (132, 83, 35) if mob["alert"] else (35, 112, 83)
+            if mob["value"] < 0:
+                body = (242, 145, 170) if mob["alert"] else (224, 125, 155)
+                border = (145, 55, 85)
+            else:
+                body = (246, 224, 112) if mob["alert"] else (112, 218, 180)
+                border = (132, 83, 35) if mob["alert"] else (35, 112, 83)
 
             pygame.draw.circle(screen, body, (x, y), radius)
             pygame.draw.circle(screen, border, (x, y), radius, 3)

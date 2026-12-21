@@ -5,10 +5,11 @@ import math
 
 class Camera:
 
-    def __init__(self, world_width, world_height):
+    def __init__(self, world_width, world_height, infinite=False):
 
         self.world_width = world_width
         self.world_height = world_height
+        self.infinite = infinite
 
         self.x = 0.0
         self.y = 0.0
@@ -19,37 +20,36 @@ class Camera:
 
         return max(minimum, min(maximum, value))
 
-    def snap_to(self, player, screen):
+    def get_target(self, player, screen):
 
         w, h = screen.get_size()
 
-        self.x = self.clamp(
-            player.x - w / 2,
-            0,
-            max(0, self.world_width - w)
-        )
+        target_x = player.x - w / 2
+        target_y = player.y - h / 2
 
-        self.y = self.clamp(
-            player.y - h / 2,
-            0,
-            max(0, self.world_height - h)
-        )
+        if not self.infinite:
+
+            target_x = self.clamp(
+                target_x,
+                0,
+                max(0, self.world_width - w)
+            )
+
+            target_y = self.clamp(
+                target_y,
+                0,
+                max(0, self.world_height - h)
+            )
+
+        return target_x, target_y
+
+    def snap_to(self, player, screen):
+
+        self.x, self.y = self.get_target(player, screen)
 
     def update(self, player, screen, dt):
 
-        w, h = screen.get_size()
-
-        target_x = self.clamp(
-            player.x - w / 2,
-            0,
-            max(0, self.world_width - w)
-        )
-
-        target_y = self.clamp(
-            player.y - h / 2,
-            0,
-            max(0, self.world_height - h)
-        )
+        target_x, target_y = self.get_target(player, screen)
 
         factor = 1.0 - math.exp(
             -self.smoothing * min(dt, 0.1)

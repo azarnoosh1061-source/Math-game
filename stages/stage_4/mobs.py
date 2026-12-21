@@ -17,6 +17,7 @@ class MobManager:
     MOB_RADIUS = 23
     HITBOX_RADIUS = 27
     NEGATIVE_CHANCE = 0.05
+    CORRECT_VALUE_WEIGHT = 1.10
     MIN_MOB_DISTANCE = 86
     SPAWN_ATTEMPTS = 60
 
@@ -30,6 +31,7 @@ class MobManager:
         self.game = game
         self.mobs = []
         self.visited_chunks = set()
+        self.preferred_value = None
 
         self.glow = pygame.Surface(
             (self.MOB_RADIUS * 4, self.MOB_RADIUS * 4),
@@ -86,7 +88,18 @@ class MobManager:
                 # The oldest mob is discarded when the global cap is reached.
                 self.mobs.pop(0)
 
-            value = random.randint(1, 12)
+            weights = [
+                self.CORRECT_VALUE_WEIGHT
+                if number == self.preferred_value
+                else 1.0
+                for number in range(1, 13)
+            ]
+            value = random.choices(
+                range(1, 13),
+                weights=weights,
+                k=1,
+            )[0]
+
             if random.random() < self.NEGATIVE_CHANCE:
                 value = -value
 
@@ -266,3 +279,26 @@ class MobManager:
                 pygame.draw.circle(
                     screen, (255, 90, 75), (x, y - 36), 5
                 )
+
+            # Sparkle only on positive mobs matching the current answer.
+            if (
+                mob["value"] > 0
+                and mob["value"] == self.preferred_value
+            ):
+                phase = elapsed_time * 5.0 + mob["angle"]
+                for index in range(4):
+                    angle = phase + index * (math.tau / 4)
+                    distance = radius + 7 + math.sin(
+                        phase * 1.7 + index
+                    ) * 3
+                    sx = int(x + math.cos(angle) * distance)
+                    sy = int(y + math.sin(angle) * distance)
+                    sparkle_size = 2 + int(
+                        (math.sin(phase * 2.0 + index) + 1) * 1.5
+                    )
+                    pygame.draw.circle(
+                        screen,
+                        (255, 250, 190),
+                        (sx, sy),
+                        sparkle_size,
+                    )

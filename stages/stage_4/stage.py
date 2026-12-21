@@ -6,28 +6,7 @@ import pygame
 
 from player.char import Player
 from player.controller import PlayerController
-
-
-class InfiniteCamera:
-
-    def __init__(self):
-        self.x = 0.0
-        self.y = 0.0
-        self.smoothing = 8.0
-
-    def snap_to(self, player, screen):
-        self.x = player.x - screen.get_width() / 2
-        self.y = player.y - screen.get_height() / 2
-
-    def update(self, player, screen, dt):
-        target_x = player.x - screen.get_width() / 2
-        target_y = player.y - screen.get_height() / 2
-        factor = 1 - math.exp(-self.smoothing * dt)
-        self.x += (target_x - self.x) * factor
-        self.y += (target_y - self.y) * factor
-
-    def world_to_screen(self, x, y):
-        return round(x - self.x), round(y - self.y)
+from camera.camera import Camera
 
 
 class Chunk:
@@ -182,7 +161,7 @@ class AbsoluteValueHuntStage:
         self.player = Player(self.PLAYER_SPAWN[0], self.PLAYER_SPAWN[1])
         self.controller = PlayerController(self.screen)
 
-        self.camera = InfiniteCamera()
+        self.camera = Camera(0, 0, infinite=True)
         self.chunk_manager = ChunkManager()
 
         self.menu_rect = pygame.Rect(0, 0, 1, 1)

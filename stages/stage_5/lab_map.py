@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Stage 5 - Cached foreground components and pixel collision."""
+"""Stage 5 - Precomputed collision data and cached foreground."""
 
 from pathlib import Path
 import pygame
@@ -34,7 +34,10 @@ class LabMap:
                 f"Missing collision map: {collision_path}"
             )
 
+        # -------------------------------------------------
         # 1. Load images
+        # -------------------------------------------------
+
         visual = pygame.image.load(
             str(visual_path)
         ).convert()
@@ -49,11 +52,14 @@ class LabMap:
                 "identical dimensions."
             )
 
-        # 2. Scale images
         target_size = (
             self.world_width,
             self.world_height
         )
+
+        # -------------------------------------------------
+        # 2. Scale images
+        # -------------------------------------------------
 
         self.image = pygame.transform.smoothscale(
             visual,
@@ -65,7 +71,10 @@ class LabMap:
             target_size
         )
 
-        # 3. Process collision colors ONCE
+        # -------------------------------------------------
+        # 3. Create masks ONCE
+        # -------------------------------------------------
+
         white_mask = pygame.mask.from_threshold(
             collision,
             (*self.WHITE, 255),
@@ -84,15 +93,58 @@ class LabMap:
             self.MAGENTA_THRESHOLD
         )
 
-        # Walkable areas: white + red
-        self.walkable_mask = white_mask.copy()
-        self.walkable_mask.draw(red_mask, (0, 0))
+        # White + Red = Walkable
+        walkable_mask = white_mask.copy()
+        walkable_mask.draw(red_mask, (0, 0))
 
-        # Foreground areas: red + magenta
+        # Red + Magenta = Foreground
         foreground_mask = red_mask.copy()
         foreground_mask.draw(magenta_mask, (0, 0))
 
-        # 4. Extract connected foreground components ONCE
+        # -------------------------------------------------
+        # 4. Convert collision mask to bytearray
+        # -------------------------------------------------
+
+        # Each pixel:
+        # 1 = Walkable
+        # 0 = Blocked
+
+        walkable_surface = pygame.Surface(
+            target_size,
+            depth=24
+        )
+
+        walkable_mask.to_surface(
+            surface=walkable_surface,
+            setcolor=(1, 0, 0),
+            unsetcolor=(0, 0, 0)
+        )
+
+        raw_data = pygame.image.tostring(
+            walkable_surface,
+            "RGB"
+        )
+
+        row_bytes = self.world_width * 3
+
+        self.walkable_data = []
+
+        for y in range(self.world_height):
+
+            start = y * row_bytes
+            end = start + row_bytes
+
+            # Extract the first RGB channel.
+            row = bytearray(
+                raw_data[start:end:3]
+            )
+
+            self.walkable_data.append(row)
+
+        # -------------------------------------------------
+        # 5. Extract foreground components ONCE
+        # -------------------------------------------------
+
         self.foreground_pieces = []
 
         components = foreground_mask.connected_components()
@@ -138,30 +190,44 @@ class LabMap:
                 (rect.copy(), piece)
             )
 
-        # 5. Cleanup temporary processing data
+        # -------------------------------------------------
+        # 6. Cleanup temporary data
+        # -------------------------------------------------
+
         del visual
         del collision
+
         del white_mask
         del red_mask
         del magenta_mask
+
+        del walkable_mask
         del foreground_mask
         del components
 
+        del walkable_surface
+        del raw_data
+
         print(
-            "[LabMap] Cached foreground pieces:",
+            "[LabMap] Collision data cached:",
+            self.world_width,
+            "x",
+            self.world_height
+        )
+
+        print(
+            "[LabMap] Foreground pieces:",
             len(self.foreground_pieces)
         )
 
         print(
             "[LabMap] Walkable pixels:",
-            self.walkable_mask.count()
+            sum(row.count(1) for row in self.walkable_data)
         )
 
-        print(
-            "[LabMap] Foreground cached successfully."
-        )
-
-    # Collision
+    # -------------------------------------------------
+    # Collision - memory lookup only
+    # -------------------------------------------------
 
     def is_walkable(self, x, y):
 
@@ -174,9 +240,7 @@ class LabMap:
         ):
             return False
 
-        return bool(
-            self.walkable_mask.get_at((px, py))
-        )
+        return self.walkable_data[py][px] == 1
 
     def player_can_stand(
         self,
@@ -198,12 +262,16 @@ class LabMap:
             (center_x, center_y + half_h),
         )
 
-        return all(
-            self.is_walkable(x, y)
-            for x, y in points
-        )
+        for x, y in points:
 
+            if not self.is_walkable(x, y):
+                return False
+
+        return True
+
+    # -------------------------------------------------
     # Background rendering
+    # -------------------------------------------------
 
     def draw(self, surface, camera):
 
@@ -215,7 +283,9 @@ class LabMap:
             (-camera_x, -camera_y)
         )
 
+    # -------------------------------------------------
     # Cached foreground rendering
+    # -------------------------------------------------
 
     def draw_foreground(self, surface, camera):
 

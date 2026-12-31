@@ -1,4 +1,3 @@
-
 # player/char.py
 
 import math
@@ -216,17 +215,20 @@ class Player:
             self.frame_index = 0
             self.animation_timer = 0.0
 
-        width, height = bounds
+        
+        if bounds is not None:
 
-        self.x = max(
-            self.width / 2,
-            min(width - self.width / 2, self.x)
-        )
-
-        self.y = max(
-            self.height / 2,
-            min(height - self.height / 2, self.y)
-        )
+            width, height = bounds
+        
+            self.x = max(
+                self.width / 2,
+                min(width - self.width / 2, self.x)
+            )
+        
+            self.y = max(
+                self.height / 2,
+                min(height - self.height / 2, self.y)
+            )
 
     def draw(self, surface, position=None):
 
@@ -264,4 +266,4 @@ class Player:
                 (255, 255, 255),
                 (position[0] + 8, position[1] - 5),
                 4
-                )
+            )

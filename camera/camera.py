@@ -9,6 +9,7 @@ class Camera:
 
         self.world_width = world_width
         self.world_height = world_height
+
         self.infinite = infinite
 
         self.x = 0.0

@@ -1,4 +1,3 @@
-
 # player/joy_stik.py
 
 import math
@@ -28,13 +27,13 @@ class Joystick:
         w, h = self.screen.get_size()
 
         self.radius = max(
-            40,
-            min(58, int(min(w, h) * 0.095))
+            70,
+            min(108, int(min(w, h) * 0.168))
         )
 
         margin = max(
-            18,
-            int(min(w, h) * 0.035)
+            25,
+            int(min(w, h) * 0.045)
         )
 
         self.center = (

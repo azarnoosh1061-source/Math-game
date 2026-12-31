@@ -1,8 +1,9 @@
-
 # -*- coding: utf-8 -*-
 """Math Adventure - Modular Game Engine."""
 
 import traceback
+
+
 import pygame
 
 from stage_manager import StageManager
@@ -556,6 +557,13 @@ class Game:
 # Entry point
 # ---------------------------------------------------------
 
+
+
+
+
+
+
+
 def main():
 
     game = Game()
@@ -563,4 +571,5 @@ def main():
 
 
 if __name__ == "__main__":
+
     main()

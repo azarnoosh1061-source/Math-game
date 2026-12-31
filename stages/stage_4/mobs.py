@@ -13,9 +13,9 @@ class MobManager:
     MAX_MOBS = 128
 
     # A visited chunk gets either zero or one mob.
-    SPAWN_CHANCE = 0.58
+    SPAWN_CHANCE = 0.78
     MOB_RADIUS = 23
-    HITBOX_RADIUS = 27
+    HITBOX_RADIUS = 50
     NEGATIVE_CHANCE = 0.05
     CORRECT_VALUE_WEIGHT = 1.10
     MIN_MOB_DISTANCE = 86
@@ -25,7 +25,7 @@ class MobManager:
     ALERT_RELEASE_DISTANCE = 410.0
 
     WANDER_SPEED = 42.0
-    ESCAPE_SPEED = 142.0
+    ESCAPE_SPEED = 102.0
 
     def __init__(self, game):
         self.game = game

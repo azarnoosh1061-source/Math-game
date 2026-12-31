@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Collision queries for Stage 5."""
+"""Collision helpers for Stage 5."""
 
 
 class CollisionSystem:

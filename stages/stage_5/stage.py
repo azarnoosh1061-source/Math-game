@@ -178,4 +178,3 @@ class SetLaboratoryStage:
         )
     
         self.controller.draw(screen)
-    
